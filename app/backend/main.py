@@ -22,14 +22,35 @@ MESSAGES = {
     "compartir": os.getenv("MESSAGE_COMPARTIR", "¡Bajen a compartir!"),
 }
 TTS_LANGUAGE = os.getenv("TTS_LANGUAGE", "es")
-COOLDOWN = float(os.getenv("COOLDOWN_SECONDS", "30"))
+COOLDOWN = float(os.getenv("COOLDOWN_SECONDS", "7"))
+WAKE = float(os.getenv("WAKE_SECONDS", "3"))
 
 if not HA_TOKEN:
     raise SystemExit("Falta HA_TOKEN en el archivo .env")
 
+ASLEEP = ("off", "standby", "unknown")
+
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 lock = asyncio.Lock()
 ready_at = 0.0
+
+
+async def wake(ha: httpx.AsyncClient) -> None:
+    """Conecta el grupo antes de hablar: dormido, suena el tono pero se pierde el mensaje."""
+    try:
+        response = await ha.post(
+            "/api/services/media_player/turn_on", json={"entity_id": SPEAKER_ENTITY}
+        )
+        response.raise_for_status()
+        for _ in range(16):
+            state = await ha.get(f"/api/states/{SPEAKER_ENTITY}")
+            if state.json()["state"] not in ASLEEP:
+                break
+            await asyncio.sleep(0.5)
+    except httpx.HTTPError as error:
+        log.warning("No se pudo despertar el grupo, se intenta hablar igual: %r", error)
+    # Margen para que se sincronicen todos los altavoces del grupo.
+    await asyncio.sleep(WAKE)
 
 
 async def speak(message: str) -> None:
@@ -45,6 +66,9 @@ async def speak(message: str) -> None:
             state.raise_for_status()
             if state.json()["state"] == "unavailable":
                 raise RuntimeError(f"{entity} no está disponible")
+        # El último estado leído es el del grupo de altavoces.
+        if state.json()["state"] in ASLEEP:
+            await wake(ha)
         response = await ha.post(
             "/api/services/tts/speak",
             json={
