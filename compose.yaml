@@ -1,0 +1,23 @@
+name: family-hub-dinner
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: dinner-homeassistant
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./homeassistant:/config
+      - /etc/localtime:/etc/localtime:ro
+
+  button:
+    build: ./app
+    container_name: dinner-button
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${BUTTON_PORT:-8090}:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
