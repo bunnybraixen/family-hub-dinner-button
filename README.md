@@ -1,5 +1,7 @@
 # family-hub-dinner-button
 
+[English version](README.en.md)
+
 Página con tres botones para el refrigerador Samsung Family Hub. Cada uno hace
 que todos los Google Home de la casa anuncien un mensaje, a través de Home Assistant.
 
